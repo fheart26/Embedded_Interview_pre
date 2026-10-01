@@ -1,0 +1,10 @@
+[Unit]
+Description=Flash Host BIOS image %I to Host SPI flash
+Wants=xyz.openbmc_project.State.Chassis@0.service
+After=xyz.openbmc_project.State.Chassis@0.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=no
+ExecStart=/usr/sbin/bios-update.sh /tmp/images/%i
+TimeoutStartSec=600
