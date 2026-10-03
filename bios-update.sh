@@ -1,5 +1,25 @@
 #!/bin/bash
 ##!/bin/bash
+#!/bin/bash
+
+SPI_DEV="1e631000.spi"
+SPI_PATH="/sys/bus/platform/drivers/spi-aspeed-smc"
+
+# When bound, the driver folder contains a link named after the device
+if [ -e "$SPI_PATH/$SPI_DEV" ]; then
+    echo "$SPI_DEV already bound to spi-aspeed-smc"
+else
+    echo "Binding $SPI_DEV to spi-aspeed-smc"
+    echo -n "$SPI_DEV" > "$SPI_PATH/bind"
+    sleep 1
+
+    if [ -e "$SPI_PATH/$SPI_DEV" ]; then
+        echo "Bind successful"
+    else
+        echo "Bind failed"
+        exit 1
+    fi
+fi
 
 DIR="$1"
 
