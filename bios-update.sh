@@ -1,5 +1,30 @@
 #!/bin/bash
-#
+##!/bin/bash
+
+DIR="$1"
+
+if [ -z "$DIR" ] || [ ! -d "$DIR" ]; then
+    echo "Invalid or missing directory: $DIR"
+    exit 1
+fi
+
+bios_image=""
+
+for f in "$DIR"/*.fd; do
+    if [ -f "$f" ]; then
+        bios_image=$(basename "$f")
+        break
+    fi
+done
+
+if [ -z "$bios_image" ]; then
+    echo "No .fd file found in $DIR"
+    exit 1
+fi
+
+IMAGE_FILE="$DIR/$bios_image"
+
+echo "Bios image is $IMAGE_FILE"
 # Host BIOS update for evb-ast2600.
 # Invoked by obmc-flash-host-bios@<versionId>.service
 #
