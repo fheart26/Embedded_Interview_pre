@@ -176,3 +176,42 @@ flashcp -v "$IMAGE" "/dev/$MTD" || die "flashcp failed"
 cleanup
 log "BIOS update complete"
 exit 0
+--- a/drivers/soc/aspeed/aspeed-uart-routing.c
++++ b/drivers/soc/aspeed/aspeed-uart-routing.c
+@@ -14,6 +14,11 @@
+ /* register offsets */
+ #define HICR9	0x98
+ #define HICRA	0x9c
++
++#define HICRA_IO1_SEL		GENMASK(2, 0)	/* 0 = UART1 */
++#define HICR9_UART10_SEL	GENMASK(15, 12)	/* 0 = IO10 */
++#define HICR9_UART1_EN		BIT(4)		/* enable UART1 path (board specific) */
++
+ /* attributes options */
+ #define UART_ROUTING_IO1	"io1"
+ #define UART_ROUTING_IO2	"io2"
+@@ -540,6 +545,22 @@ static int aspeed_uart_routing_probe(struct platform_device *pdev)
+ 	if (rc)
+ 		return rc;
+ 
++	/*
++	 * Board default for AST2600 host serial console bridge:
++	 *   IO1  ← UART1
++	 *   UART10 ← IO10
++	 *   HICR9[4] enables the UART1 path (verified on this platform)
++	 */
++	if (of_device_is_compatible(dev->of_node, "aspeed,ast2600-uart-routing")) {
++		int ret;
++
++		ret = regmap_update_bits(uart_routing->map, HICRA, HICRA_IO1_SEL, 0);
++		if (ret)
++			dev_warn(dev, "failed to set HICRA IO1←UART1: %d\n", ret);
++
++		ret = regmap_update_bits(uart_routing->map, HICR9,
++					 HICR9_UART10_SEL | HICR9_UART1_EN,
++					 HICR9_UART1_EN);
++		if (ret)
++			dev_warn(dev, "failed to set HICR9 UART10/UART1_EN: %d\n", ret);
++	}
++
+ 	dev_set_drvdata(dev, uart_routing);
