@@ -255,3 +255,119 @@ exit 0
         "PowerOffSaveMs": 7000
     }
 }
+
+
+
+
+From f68eea2a4b0a4678e0a878f1b358460df146ae05 Mon Sep 17 00:00:00 2001
+From: debug <debug@local>
+Date: Sat, 12 Dec 2026 19:07:11 +0530
+Subject: [PATCH] DEBUG: log x86-power-control pin states and timings
+
+Upstream-Status: Inappropriate [debug only]
+---
+ src/power_control.cpp | 34 +++++++++++++++++++++++++++++++++-
+ 1 file changed, 33 insertions(+), 1 deletion(-)
+
+diff --git a/src/power_control.cpp b/src/power_control.cpp
+index 8bb0896..ba47dae 100644
+--- a/src/power_control.cpp
++++ b/src/power_control.cpp
+@@ -28,6 +28,7 @@
+ #include <phosphor-logging/lg2.hpp>
+ #include <sdbusplus/asio/object_server.hpp>
+ 
++#include <chrono>
+ #include <filesystem>
+ #include <fstream>
+ #include <optional>
+@@ -199,6 +200,15 @@ static boost::asio::posix::stream_descriptor nmiButtonEvent(io);
+ static gpiod::line idButtonLine;
+ static boost::asio::posix::stream_descriptor idButtonEvent(io);
+ static gpiod::line postCompleteLine;
++
++// DEBUG: dump raw input pin levels
++static void dbgPins(const char* where)
++{
++    int pwrOk = psPowerOKLine ? psPowerOKLine.get_value() : -1;
++    int postC = postCompleteLine ? postCompleteLine.get_value() : -1;
++    lg2::info("DBG[{WHERE}] PS_PWROK raw={PWROK} POST_COMPLETE raw={POSTC}",
++              "WHERE", where, "PWROK", pwrOk, "POSTC", postC);
++}
+ static boost::asio::posix::stream_descriptor postCompleteEvent(io);
+ static gpiod::line nmiOutLine;
+ static gpiod::line slotPowerLine;
+@@ -611,6 +621,7 @@ static void setPowerState(const PowerState state)
+ {
+     powerState = state;
+     logStateTransition(state);
++    dbgPins("setPowerState");
+ 
+     hostIface->set_property("CurrentHostState",
+                             std::string(getHostState(powerState)));
+@@ -1231,6 +1242,8 @@ static bool setGPIOOutput(const std::string& name, const int value,
+ 
+     lg2::info("{GPIO_NAME} set to {GPIO_VALUE}", "GPIO_NAME", name,
+               "GPIO_VALUE", value);
++    lg2::info("DBG {GPIO_NAME} readback after set = {RB}", "GPIO_NAME", name,
++              "RB", gpioLine.get_value());
+     return true;
+ }
+ 
+@@ -1284,13 +1297,26 @@ static int setGPIOOutputForMs(const ConfigData& config, const int value,
+         return -1;
+     }
+     const std::string name = config.lineName;
++    const auto dbgStart = std::chrono::steady_clock::now();
++    lg2::info("DBG {GPIO_NAME} pulse requested: value={VAL} durationMs={MS}",
++              "GPIO_NAME", name, "VAL", value, "MS", durationMs);
+ 
+     gpioAssertTimer.expires_after(std::chrono::milliseconds(durationMs));
+     gpioAssertTimer.async_wait(
+-        [gpioLine, value, name](const boost::system::error_code ec) {
++        [gpioLine, value, name, dbgStart](const boost::system::error_code ec) {
++            auto heldMs = std::chrono::duration_cast<std::chrono::milliseconds>(
++                              std::chrono::steady_clock::now() - dbgStart)
++                              .count();
++            lg2::info(
++                "DBG {GPIO_NAME} before release raw={RB} heldMs={HELD} ec={EC}",
++                "GPIO_NAME", name, "RB", gpioLine.get_value(), "HELD", heldMs,
++                "EC", ec.message());
+             // Set the GPIO line back to the opposite value
+             gpioLine.set_value(!value);
+             lg2::info("{GPIO_NAME} released", "GPIO_NAME", name);
++            lg2::info("DBG {GPIO_NAME} after release raw={RB}", "GPIO_NAME",
++                      name, "RB", gpioLine.get_value());
++            dbgPins("pulseReleased");
+             if (ec)
+             {
+                 // operation_aborted is expected if timer is canceled before
+@@ -1440,6 +1466,7 @@ static void gracefulPowerOffTimerStart()
+             return;
+         }
+         lg2::info("Graceful power-off timer completed");
++        dbgPins("gracefulTimerExpired");
+         sendPowerControlEvent(Event::gracefulPowerOffTimerExpired);
+     });
+ }
+@@ -2022,6 +2049,9 @@ static void powerStateCheckForWarmReset(const Event event)
+ 
+ static void psPowerOKHandler(bool state)
+ {
++    lg2::info("DBG PS_PWROK edge raw={STATE} polarity={POL}", "STATE",
++              static_cast<int>(state), "POL",
++              static_cast<int>(powerOkConfig.polarity));
+     Event powerControlEvent = (state == powerOkConfig.polarity)
+                                   ? Event::psPowerOKAssert
+                                   : Event::psPowerOKDeAssert;
+@@ -2493,6 +2523,8 @@ static int loadConfigValues()
+         {
+             timerValue = timers[key.c_str()];
+         }
++        lg2::info("DBG timer {KEY} = {VAL}{SRC}", "KEY", key, "VAL", timerValue,
++                  "SRC", timers.contains(key.c_str()) ? "" : " (DEFAULT)");
+     }
+ 
+     // If "events_configs" key is not in json config, fallback to null
+-- 
+2.43.0
