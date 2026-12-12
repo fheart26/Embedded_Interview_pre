@@ -215,3 +215,43 @@ exit 0
 +	}
 +
  	dev_set_drvdata(dev, uart_routing);
+
+
+{
+    "gpio_configs": [
+        {
+            "Name": "PowerOut",
+            "LineName": "POWER_OUT",
+            "Type": "GPIO",
+            "Polarity": "ActiveLow"
+        },
+        {
+            "Name": "PowerOk",
+            "LineName": "PS_PWROK",
+            "Type": "GPIO",
+            "Polarity": "ActiveHigh"
+        },
+        {
+            "Name": "ResetOut",
+            "LineName": "RESET_OUT",
+            "Type": "GPIO",
+            "Polarity": "ActiveLow"
+        },
+        {
+            "Name": "PostComplete",
+            "LineName": "POST_COMPLETE",
+            "Type": "GPIO",
+            "Polarity": "ActiveHigh"
+        }
+    ],
+    "timing_configs": {
+        "PowerPulseMs": 4000,
+        "ForceOffPulseMs": 15000,
+        "ResetPulseMs": 500,
+        "PowerCycleMs": 5000,
+        "PsPowerOKWatchdogMs": 8000,
+        "GracefulPowerOffS": 300,
+        "WarmResetCheckMs": 500,
+        "PowerOffSaveMs": 7000
+    }
+}
