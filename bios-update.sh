@@ -371,3 +371,67 @@ index 8bb0896..ba47dae 100644
      // If "events_configs" key is not in json config, fallback to null
 -- 
 2.43.0
+
+--- a/driver/tps544x28.c
++++ b/driver/tps544x28.c
+@@ -94,7 +94,7 @@
+  */
+ static const u8 ocl_upper[] = { 4, 8, 11, 13, 16, 19, 31 };
+ static const u8 ocl_amps[][7] = {
+-	[TPS544628] = { 4, 5, 6, 7, 7, 7, 7 },
++	[TPS544628] = { 2, 4, 5, 6, 7, 7, 7 },
+ 	[TPS544A28] = { 4, 7, 10, 13, 13, 13, 13 },
+ 	[TPS544B28] = { 4, 7, 10, 13, 15, 18, 21 },
+ };
+@@ -486,7 +486,7 @@
+ 		i2c_smbus_read_byte_data(d->client, f->cmd);
+ 	if (ret < 0)
+ 		goto out;
+-	word = (ret & f->writable & ~(f->mask << f->shift)) | (f->opts[i].code << f->shift);
++	word = (ret & ~(f->mask << f->shift)) | (f->opts[i].code << f->shift);
+ 	ret = f->word ? i2c_smbus_write_word_data(d->client, f->cmd, word) :
+ 		i2c_smbus_write_byte_data(d->client, f->cmd, word);
+ out:
+@@ -757,9 +757,12 @@
+ 	if (code < 0)
+ 		return code;
+ 	mutex_lock(&d->lock);
+-	ret = i2c_smbus_write_word_data(d->client, TPS_OCL_CMD, code);
++	ret = i2c_smbus_read_word_data(d->client, TPS_OCL_CMD);
++	if (ret >= 0)
++		ret = i2c_smbus_write_word_data(d->client, TPS_OCL_CMD,
++						(ret & ~TPS_OCL_MASK) | code);
+ 	mutex_unlock(&d->lock);
+-	return ret;
++	return ret < 0 ? ret : 0;
+ }
+ 
+ static const struct hwmon_ops tps_ops = {
+@@ -792,7 +795,8 @@
+ 	if (ret < 0)
+ 		return ret;
+ 	if (ret != 4 || id[0] != 0x54 || id[2] != 0x28 || id[3] != 0)
+-		return -ENODEV;
++		return dev_err_probe(&client->dev, -ENODEV,
++				     "unexpected MFR_MODEL %*ph\n", ret, id);
+ 	switch (id[1]) {
+ 	case 0x46:
+ 		name = "tps544628";
+@@ -807,13 +811,15 @@
+ 		chip_id = TPS544B28;
+ 		break;
+ 	default:
+-		return -ENODEV;
++		return dev_err_probe(&client->dev, -ENODEV,
++				     "unsupported MFR_MODEL %*ph\n", ret, id);
+ 	}
+ 	ret = i2c_smbus_read_byte_data(client, 0x20);
+ 	if (ret < 0)
+ 		return ret;
+ 	if (ret != 0x96)
+-		return -EOPNOTSUPP;
++		return dev_err_probe(&client->dev, -ENODEV,
++				     "unexpected VOUT_MODE 0x%02x\n", ret);
+ 	d = devm_kzalloc(&client->dev, sizeof(*d), GFP_KERNEL);
+ 	if (!d)
+ 		return -ENOMEM;
